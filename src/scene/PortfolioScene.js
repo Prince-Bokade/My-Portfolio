@@ -1,13 +1,17 @@
 import * as THREE from "three";
 
 const SCENE_KEYFRAMES = [
-  { t: 0.0, pos: [2.25, 0.05, 0.0], scale: 1.0 },
-  { t: 0.2, pos: [-2.25, -0.05, -0.2], scale: 0.98 },
-  { t: 0.4, pos: [2.25, 0.05, -0.2], scale: 1.0 },
-  { t: 0.6, pos: [-2.25, -0.05, -0.2], scale: 0.98 },
-  { t: 0.8, pos: [2.25, 0.05, -0.2], scale: 1.0 },
-  { t: 1.0, pos: [0.0, 0.0, -0.2], scale: 0.98 },
+  { t: 0.0, swing: 1.0, y: 0.04, z: 0.0, scale: 1.0 },
+  { t: 0.2, swing: -1.0, y: -0.04, z: -0.15, scale: 0.98 },
+  { t: 0.4, swing: 1.0, y: 0.04, z: -0.15, scale: 1.0 },
+  { t: 0.6, swing: -1.0, y: -0.04, z: -0.15, scale: 0.98 },
+  { t: 0.8, swing: 1.0, y: 0.04, z: -0.15, scale: 1.0 },
+  { t: 1.0, swing: 0.0, y: 0.0, z: -0.15, scale: 0.98 },
 ];
+
+const FOV_DEG = 42;
+const TAN_HALF_FOV = Math.tan(THREE.MathUtils.degToRad(FOV_DEG * 0.5));
+const GLOBE_RADIUS = 1.05;
 
 function damp(current, target, lambda, dt) {
   return THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt));
@@ -22,15 +26,15 @@ function sampleKeyframes(progress) {
       const localT = (clamped - a.t) / (b.t - a.t || 1);
       const smoothT = localT * localT * (3 - 2 * localT);
       return {
-        x: THREE.MathUtils.lerp(a.pos[0], b.pos[0], smoothT),
-        y: THREE.MathUtils.lerp(a.pos[1], b.pos[1], smoothT),
-        z: THREE.MathUtils.lerp(a.pos[2], b.pos[2], smoothT),
+        swing: THREE.MathUtils.lerp(a.swing, b.swing, smoothT),
+        y: THREE.MathUtils.lerp(a.y, b.y, smoothT),
+        z: THREE.MathUtils.lerp(a.z, b.z, smoothT),
         scale: THREE.MathUtils.lerp(a.scale, b.scale, smoothT),
       };
     }
   }
   const last = SCENE_KEYFRAMES[SCENE_KEYFRAMES.length - 1];
-  return { x: last.pos[0], y: last.pos[1], z: last.pos[2], scale: last.scale };
+  return { swing: last.swing, y: last.y, z: last.z, scale: last.scale };
 }
 
 const PARTICLE_VERTEX_SHADER = /* glsl */ `
@@ -76,10 +80,10 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
     // Three interlocking 3D elliptical electron orbitals
     float spinSpeed = (reducedMotion > 0.5) ? 0.0 : (1.25 + orbitIdx * 0.14);
     float angle = baseAngle + time * spinSpeed;
-    float rx = 0.68;
-    float ry = 0.24;
-    float thickness = (fract(rand * 19.37) - 0.5) * 0.028;
-    float radialJitter = (fract(rand * 7.13) - 0.5) * 0.024;
+    float rx = 0.56;
+    float ry = 0.20;
+    float thickness = (fract(rand * 19.37) - 0.5) * 0.024;
+    float radialJitter = (fract(rand * 7.13) - 0.5) * 0.02;
 
     vec3 p = vec3((rx + radialJitter) * cos(angle), (ry + radialJitter) * sin(angle), thickness);
 
@@ -164,16 +168,16 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
 
     // Interactive hover dispersion & swirl around 3D raycast intersection
     float hoverDist = distance(pos, uHoverPoint);
-    float hoverRadius = 0.85;
+    float hoverRadius = 0.72;
     float influence = smoothstep(hoverRadius, 0.0, hoverDist) * uHoverStrength;
     vHover = influence;
 
     if (influence > 0.001) {
       vec3 pushDir = normalize(pos - uHoverPoint + radialDir * 0.45);
       vec3 tangent = normalize(cross(radialDir, vec3(0.0, 1.0, 0.15)) + vec3(0.001));
-      float ripple = sin(hoverDist * 12.0 - uTime * 6.5) * 0.09;
-      float scatter = (0.24 + aRandom * 0.30 + ripple) * influence;
-      pos += radialDir * (scatter * 0.85) + pushDir * (scatter * 0.35) + tangent * (influence * 0.18 * (aRandom - 0.5));
+      float ripple = sin(hoverDist * 14.0 - uTime * 6.5) * 0.075;
+      float scatter = (0.20 + aRandom * 0.24 + ripple) * influence;
+      pos += radialDir * (scatter * 0.85) + pushDir * (scatter * 0.35) + tangent * (influence * 0.15 * (aRandom - 0.5));
     }
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
@@ -187,8 +191,8 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
     // Fresnel rim lighting along silhouette edge
     vRim = pow(max(0.001, 1.0 - clamp(dot(worldNormal, viewDir), 0.0, 1.0)), 2.1);
 
-    float baseSize = aSize * uPixelRatio * (1.0 + influence * 1.1 + vCoreGlow * 0.25);
-    gl_PointSize = clamp(baseSize * (15.5 / -mvPosition.z), 1.1, 14.0);
+    float baseSize = aSize * uPixelRatio * (1.0 + influence * 1.05 + vCoreGlow * 0.22);
+    gl_PointSize = clamp(baseSize * (15.5 / -mvPosition.z), 1.1, 13.0);
     gl_Position = projectionMatrix * mvPosition;
   }
 `;
@@ -252,13 +256,55 @@ export class PortfolioScene {
 
     this.scrollProgress = 0;
     this.elapsed = 0;
-    this.isMobile = window.innerWidth < 960;
+    this.viewportWidth = 1;
+    this.viewportHeight = 1;
+    this.aspect = 1;
+    this.isNarrow = false;
+    this.baseCameraZ = 7.6;
 
     this.initRenderer();
     this.initScene();
     this.initParticleGlobe();
     this.initAmbientDust();
+    this.updateViewportMetrics();
     this.bindEvents();
+  }
+
+  getViewportSize() {
+    const host = this.canvas.parentElement;
+    const width = Math.max(host ? host.clientWidth : window.innerWidth, 1);
+    const height = Math.max(host ? host.clientHeight : window.innerHeight, 1);
+    return { width, height };
+  }
+
+  updateViewportMetrics() {
+    const { width, height } = this.getViewportSize();
+    if (width === this.viewportWidth && height === this.viewportHeight) {
+      return;
+    }
+
+    this.viewportWidth = width;
+    this.viewportHeight = height;
+    this.aspect = width / height;
+    this.isNarrow = width < 960 || this.aspect < 1.05;
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+
+    this.camera.aspect = this.aspect;
+    this.camera.updateProjectionMatrix();
+
+    // Ensure full globe + halo always fits inside narrow/portrait/desktop-mode phone screens
+    const minVisibleWidth = 3.45;
+    const minZForWidth = minVisibleWidth / (2 * TAN_HALF_FOV * Math.max(this.aspect, 0.36));
+    this.baseCameraZ = Math.max(7.6, minZForWidth);
+    this.camera.position.z = this.baseCameraZ;
+
+    // Keep CSS sizing in stylesheet (100% x 100%) and match WebGL buffer 1:1 to avoid any squashing
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setSize(width, height, false);
+
+    if (this.globeMaterial) {
+      this.globeMaterial.uniforms.uPixelRatio.value = this.pixelRatio;
+    }
   }
 
   initRenderer() {
@@ -268,21 +314,15 @@ export class PortfolioScene {
       alpha: true,
       powerPreference: "high-performance",
     });
-    this.pixelRatio = Math.min(window.devicePixelRatio, 2);
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(this.pixelRatio);
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setClearColor(0x000000, 0);
   }
 
   initScene() {
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(
-      42,
-      window.innerWidth / window.innerHeight,
-      0.1,
-      100
-    );
-    this.camera.position.set(0, 0, 7.1);
+    this.camera = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.1, 100);
+    this.camera.position.set(0, 0, this.baseCameraZ);
   }
 
   initParticleGlobe() {
@@ -290,7 +330,7 @@ export class PortfolioScene {
     this.scene.add(this.rig);
 
     // Invisible sphere for accurate pointer hover raycasting
-    const hitGeo = new THREE.SphereGeometry(1.44, 32, 32);
+    const hitGeo = new THREE.SphereGeometry(1.2, 32, 32);
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     this.hitSphere = new THREE.Mesh(hitGeo, hitMat);
     this.rig.add(this.hitSphere);
@@ -309,7 +349,7 @@ export class PortfolioScene {
     const orbitIndices = new Float32Array(totalCount);
     const orbitAngles = new Float32Array(totalCount);
 
-    const radius = 1.28;
+    const radius = GLOBE_RADIUS;
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
     // 1. Main dense Fibonacci sphere with subtle organic jitter
@@ -344,7 +384,7 @@ export class PortfolioScene {
     const ringVec = new THREE.Vector3();
 
     const nucleusCount = 2100;
-    const nucleusRadius = 0.18;
+    const nucleusRadius = 0.15;
 
     for (let i = 0; i < bandCount; i++) {
       const angle = Math.random() * Math.PI * 2;
@@ -473,8 +513,9 @@ export class PortfolioScene {
 
   bindEvents() {
     this.onPointerMove = (e) => {
-      const nx = (e.clientX / window.innerWidth) * 2 - 1;
-      const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+      const rect = this.canvas.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
+      const ny = -((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1;
       this.pointer.targetX = nx;
       this.pointer.targetY = ny;
       this.ndcPointer.set(nx, ny);
@@ -486,15 +527,18 @@ export class PortfolioScene {
     };
 
     this.onPointerDown = (e) => {
-      if (e.button !== 2) return;
-      const nx = (e.clientX / window.innerWidth) * 2 - 1;
-      const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+      const rect = this.canvas.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
+      const ny = -((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1;
       this.ndcPointer.set(nx, ny);
-      this.rig.updateMatrixWorld(true);
-      this.raycaster.setFromCamera(this.ndcPointer, this.camera);
-      const hits = this.raycaster.intersectObject(this.hitSphere, false);
-      if (hits.length > 0) {
-        this.isSphereRightPressed = true;
+
+      if (e.button === 2) {
+        this.rig.updateMatrixWorld(true);
+        this.raycaster.setFromCamera(this.ndcPointer, this.camera);
+        const hits = this.raycaster.intersectObject(this.hitSphere, false);
+        if (hits.length > 0) {
+          this.isSphereRightPressed = true;
+        }
       }
     };
 
@@ -509,8 +553,9 @@ export class PortfolioScene {
     };
 
     this.onContextMenu = (e) => {
-      const nx = (e.clientX / window.innerWidth) * 2 - 1;
-      const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+      const rect = this.canvas.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
+      const ny = -((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1;
       this.ndcPointer.set(nx, ny);
       this.rig.updateMatrixWorld(true);
       this.raycaster.setFromCamera(this.ndcPointer, this.camera);
@@ -521,16 +566,17 @@ export class PortfolioScene {
     };
 
     this.onResize = () => {
-      this.isMobile = window.innerWidth < 960;
-      this.pixelRatio = Math.min(window.devicePixelRatio, 2);
-      this.camera.aspect = window.innerWidth / window.innerHeight;
-      this.camera.updateProjectionMatrix();
-      this.renderer.setPixelRatio(this.pixelRatio);
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-      if (this.globeMaterial) {
-        this.globeMaterial.uniforms.uPixelRatio.value = this.pixelRatio;
-      }
+      this.updateViewportMetrics();
     };
+
+    if ("ResizeObserver" in window && this.canvas.parentElement) {
+      this.resizeObserver = new ResizeObserver(() => this.updateViewportMetrics());
+      this.resizeObserver.observe(this.canvas.parentElement);
+    }
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", this.onResize, { passive: true });
+    }
 
     window.addEventListener("pointermove", this.onPointerMove, { passive: true });
     window.addEventListener("pointerleave", this.onPointerLeave, { passive: true });
@@ -560,6 +606,9 @@ export class PortfolioScene {
   }
 
   update(dt) {
+    // Keep buffer size strictly locked to rendered canvas dimensions to prevent any mobile compression
+    this.updateViewportMetrics();
+
     const safeDt = Math.min(dt, 0.05);
     this.elapsed += safeDt;
 
@@ -567,15 +616,20 @@ export class PortfolioScene {
     this.pointer.y = damp(this.pointer.y, this.pointer.targetY, 5.0, safeDt);
 
     const frame = sampleKeyframes(this.scrollProgress);
-    const mobileXScale = this.isMobile ? 0.1 : 1.0;
-    const mobileScale = this.isMobile ? 0.72 : 1.0;
+    const responsiveScale = this.isNarrow ? 0.86 : 1.0;
 
-    const targetX = frame.x * mobileXScale + this.pointer.x * 0.16;
+    // Dynamically keep the globe + outer halo inside the visible horizontal frustum on all screens
+    const targetZ = frame.z;
+    const distFromCamera = this.baseCameraZ - targetZ;
+    const halfVisibleW = distFromCamera * TAN_HALF_FOV * this.aspect;
+    const globeOuterRadius = GLOBE_RADIUS * 1.32 * frame.scale * responsiveScale;
+    const safeMaxX = Math.max(0, Math.min(1.85, halfVisibleW - globeOuterRadius - 0.25));
+
+    const targetX = frame.swing * safeMaxX + this.pointer.x * (this.isNarrow ? 0.06 : 0.14);
     const targetY =
       frame.y +
-      (this.reducedMotion ? 0 : Math.sin(this.elapsed * 0.75) * 0.08) +
-      this.pointer.y * 0.12;
-    const targetZ = frame.z - (this.isMobile ? 0.7 : 0);
+      (this.reducedMotion ? 0 : Math.sin(this.elapsed * 0.75) * 0.07) +
+      this.pointer.y * (this.isNarrow ? 0.06 : 0.1);
 
     this.rig.position.x = damp(this.rig.position.x, targetX, 4.2, safeDt);
     this.rig.position.y = damp(this.rig.position.y, targetY, 4.2, safeDt);
@@ -586,7 +640,7 @@ export class PortfolioScene {
 
     const nextScale = damp(
       this.rig.scale.x,
-      frame.scale * mobileScale * this.pressScale,
+      frame.scale * responsiveScale * this.pressScale,
       9.0,
       safeDt
     );
@@ -597,10 +651,10 @@ export class PortfolioScene {
       this.dust.rotation.y = this.elapsed * 0.018 + this.pointer.x * 0.05;
     }
 
-    this.rig.rotation.x = damp(this.rig.rotation.x, this.pointer.y * 0.16 + 0.08, 4.0, safeDt);
+    this.rig.rotation.x = damp(this.rig.rotation.x, this.pointer.y * 0.14 + 0.08, 4.0, safeDt);
     this.rig.rotation.y = damp(
       this.rig.rotation.y,
-      this.pointer.x * 0.22 + this.scrollProgress * Math.PI * 0.7,
+      this.pointer.x * 0.2 + this.scrollProgress * Math.PI * 0.7,
       4.0,
       safeDt
     );
@@ -618,14 +672,21 @@ export class PortfolioScene {
     this.globeMaterial.uniforms.uHoverPoint.value.copy(this.hoverPoint);
     this.globeMaterial.uniforms.uHoverStrength.value = this.hoverStrength;
 
-    this.camera.position.x = damp(this.camera.position.x, this.pointer.x * 0.14, 3.0, safeDt);
-    this.camera.position.y = damp(this.camera.position.y, this.pointer.y * 0.1, 3.0, safeDt);
+    this.camera.position.x = damp(this.camera.position.x, this.pointer.x * 0.12, 3.0, safeDt);
+    this.camera.position.y = damp(this.camera.position.y, this.pointer.y * 0.09, 3.0, safeDt);
+    this.camera.position.z = damp(this.camera.position.z, this.baseCameraZ, 6.0, safeDt);
     this.camera.lookAt(0, 0, 0);
 
     this.renderer.render(this.scene, this.camera);
   }
 
   dispose() {
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+    }
+    if (window.visualViewport) {
+      window.visualViewport.removeEventListener("resize", this.onResize);
+    }
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("pointerleave", this.onPointerLeave);
     window.removeEventListener("pointerdown", this.onPointerDown);
