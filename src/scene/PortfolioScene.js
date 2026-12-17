@@ -297,8 +297,8 @@ export class PortfolioScene {
     this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
 
-    // Ensure full globe + halo always fits inside narrow/portrait/desktop-mode phone screens
-    const minVisibleWidth = 3.45;
+    // Ensure full globe + halo always fits cleanly with breathing room on narrow/portrait/desktop-mode phone screens
+    const minVisibleWidth = 4.4;
     const minZForWidth = minVisibleWidth / (2 * TAN_HALF_FOV * Math.max(this.aspect, 0.36));
     this.baseCameraZ = Math.max(7.6, minZForWidth);
     this.camera.position.z = this.baseCameraZ;
@@ -621,16 +621,16 @@ export class PortfolioScene {
     this.pointer.y = damp(this.pointer.y, this.pointer.targetY, 5.0, safeDt);
 
     const frame = sampleKeyframes(this.scrollProgress);
-    const responsiveScale = this.isNarrow ? 0.86 : 1.0;
+    const responsiveScale = this.isNarrow ? 0.72 : 1.0;
 
     // Dynamically keep the globe + outer halo inside the visible horizontal frustum on all screens
     const targetZ = frame.z;
     const distFromCamera = this.baseCameraZ - targetZ;
     const halfVisibleW = distFromCamera * TAN_HALF_FOV * this.aspect;
-    const globeOuterRadius = GLOBE_RADIUS * 1.32 * frame.scale * responsiveScale;
-    const safeMaxX = Math.max(0, Math.min(1.85, halfVisibleW - globeOuterRadius - 0.25));
+    const globeOuterRadius = GLOBE_RADIUS * 1.24 * frame.scale * responsiveScale;
+    const safeMaxX = Math.max(0, Math.min(2.05, halfVisibleW - globeOuterRadius - 0.12));
 
-    const targetX = frame.swing * safeMaxX + this.pointer.x * (this.isNarrow ? 0.06 : 0.14);
+    const targetX = frame.swing * safeMaxX + this.pointer.x * (this.isNarrow ? 0.05 : 0.14);
     const targetY =
       frame.y +
       (this.reducedMotion ? 0 : Math.sin(this.elapsed * 0.75) * 0.07) +
