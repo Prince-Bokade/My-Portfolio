@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Prince — Creative Full-Stack & 3D Web Developer Portfolio built with Three.js." />
+  <meta name="theme-color" content="#000000" />
+  <title>Prince — 3D Developer Portfolio</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Geist:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles/main.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.mjs"
+      }
+    }
+  </script>
+</head>
+
+<body>
+  <!-- Fixed 3D WebGL Background -->
+  <div id="webgl-wrap" aria-hidden="true">
+    <canvas id="bg-canvas"></canvas>
+    <div class="ambient-vignette"></div>
+  </div>
+
+  <!-- Top Scroll Progress Indicator -->
+  <div class="scroll-progress" aria-hidden="true">
+    <div class="scroll-progress__bar" id="scroll-progress-bar"></div>
+  </div>
+
+  <!-- Navigation Header -->
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <a href="#hero" class="brand" data-scroll-to="#hero">
+        <span class="brand__dot" aria-hidden="true"></span>
+        <span class="brand__text">Prince<span class="accent">.dev</span></span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#hero" class="nav-link" data-scroll-to="#hero">Home</a>
+        <a href="#about" class="nav-link" data-scroll-to="#about">About</a>
+        <a href="#skills" class="nav-link" data-scroll-to="#skills">Skills</a>
+        <a href="#certificates" class="nav-link" data-scroll-to="#certificates">Certificates</a>
+        <a href="#projects" class="nav-link" data-scroll-to="#projects">Projects</a>
+        <a href="#contact" class="nav-link" data-scroll-to="#contact">Contact</a>
+      </nav>
+
+      <div class="header-actions">
+        <span class="status-pill" id="availability-pill">
+          <span class="status-pill__pulse" aria-hidden="true"></span>
+          <span id="availability-text">Available for work</span>
+        </span>
+        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Toggle navigation menu"
+          aria-expanded="false" aria-controls="mobile-drawer">
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Navigation Drawer -->
+  <div class="mobile-drawer" id="mobile-drawer" aria-hidden="true">
+    <nav class="mobile-drawer__nav" aria-label="Mobile navigation">
+      <a href="#hero" class="mobile-link" data-scroll-to="#hero">Home</a>
+      <a href="#about" class="mobile-link" data-scroll-to="#about">About</a>
+      <a href="#skills" class="mobile-link" data-scroll-to="#skills">Skills</a>
+      <a href="#certificates" class="mobile-link" data-scroll-to="#certificates">Certificates</a>
+      <a href="#projects" class="mobile-link" data-scroll-to="#projects">Projects</a>
+      <a href="#contact" class="mobile-link" data-scroll-to="#contact">Contact</a>
+    </nav>
+  </div>
+
+  <main id="main-content">
+    <!-- Hero Section -->
+    <section id="hero" class="section hero-section" data-scene-section="hero">
+      <div class="container hero-grid">
+        <div class="hero-content">
+          <p class="eyebrow reveal" id="hero-eyebrow">AI ENGINEER &nbsp;•&nbsp; CREATIVE DEVELOPER &nbsp;•&nbsp; B.TECH
+            (CSE)</p>
+          <h1 class="hero-title reveal">
+            Building technology that thinks <span class="gradient-text">beyond limits.</span>
+          </h1>
+          <div class="hero-capsules reveal" id="hero-capsules">
+            <span class="highlight-chip">Generative AI</span>
+            <span class="highlight-chip">Deep Learning</span>
+            <span class="highlight-chip">ML Enthusiast</span>
+            <span class="highlight-chip">Problem Solver</span>
+          </div>
+          <p class="hero-subtitle reveal" id="hero-subtitle">
+            I'm Prince Bokade, a B.Tech (CSE) student, and AI/ML enthusiast passionate about technology and innovation.
+            I build web experiences, explore intelligent systems, and transform creative ideas into practical digital
+            solutions. Always learning, experimenting, and building.
+          </p>
+          <div class="hero-cta reveal">
+            <a href="#projects" class="btn btn-primary" data-scroll-to="#projects">
+              <span>Explore Work</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
+                <path d="M5 12h14M12 5l7 7-7 7" />
+              </svg>
+            </a>
+            <a href="#" class="btn btn-ghost" id="resume-btn">
+              <span>Resume</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- About Section -->
+    <section id="about" class="section about-section" data-scene-section="about">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-index">ABOUT</span>
+          <h2 class="section-title" id="about-heading">Beyond Code, Into Innovation.</h2>
+        </div>
+
+        <div class="about-grid">
+          <div class="glass-card about-card reveal">
+            <p class="about-lead" id="about-lead">
+              Hey, I'm <strong>Prince Bokade</strong> — a B.Tech student, developer, and AI/ML enthusiast passionate about turning ideas into meaningful digital experiences.
+            </p>
+            <div class="about-paragraphs" id="about-body">
+              <p class="about-body">
+                I enjoy exploring the intersection of technology, creativity, and problem-solving. From building modern web applications to experimenting with intelligent systems, I love understanding how things work and transforming what I learn into something real.
+              </p>
+              <p class="about-body">
+                I'm constantly learning, experimenting with new technologies, and challenging myself to build better, smarter, and more impactful solutions.
+              </p>
+              <p class="about-body">
+                For me, development isn't just about writing code — it's about creating experiences, solving problems, and bringing ideas to life.
+              </p>
+            </div>
+            <p class="about-tagline" id="about-tagline"><strong>Always curious. Always building. Always evolving.</strong></p>
+          </div>
+
+          <div class="about-pillars" id="about-pillars"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Skills Section -->
+    <section id="skills" class="section skills-section" data-scene-section="skills">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-index">STACK</span>
+          <h2 class="section-title">Tools &amp; technologies I ship with.</h2>
+          <p class="section-desc">
+            From shader math and 60fps Three.js scenes to resilient full-stack architecture.
+          </p>
+        </div>
+
+        <div class="skills-grid" id="skills-grid"></div>
+      </div>
+    </section>
+
+    <!-- Certificates Section -->
+    <section id="certificates" class="section certificates-section" data-scene-section="certificates">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-index">CERTIFICATES</span>
+          <h2 class="section-title">Credentials &amp; continuous learning.</h2>
+          <p class="section-desc">
+            Verified milestones across artificial intelligence, machine learning, and modern software engineering.
+          </p>
+        </div>
+
+        <div class="certificates-grid" id="certificates-grid"></div>
+      </div>
+    </section>
+
+    <!-- Projects Section -->
+    <section id="projects" class="section projects-section" data-scene-section="projects">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-index">SELECTED WORK</span>
+          <h2 class="section-title">Featured projects.</h2>
+          <p class="section-desc">
+            A curated selection of interactive 3D builds, developer tools, and full-stack products.
+          </p>
+        </div>
+
+        <div class="projects-grid" id="projects-grid"></div>
+      </div>
+    </section>
+
+    <!-- Contact Section -->
+    <section id="contact" class="section contact-section" data-scene-section="contact">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="section-index">CONTACT</span>
+          <h2 class="section-title">Let's build something memorable.</h2>
+          <p class="contact-desc" id="contact-desc">
+            Open to part-time roles, AI/ML collaborations, and ambitious web engineering projects.
+          </p>
+        </div>
+
+        <div class="contact-grid" id="contact-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-copy" id="footer-copy">© 2026 Prince. Built with Three.js &amp; Lenis.</p>
+      <a href="#hero" class="back-to-top" data-scroll-to="#hero">
+        <span>Back to top</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true">
+          <path d="M12 19V5M5 12l7-7 7 7" />
+        </svg>
+      </a>
+    </div>
+  </footer>
+
+  <!-- Toast feedback -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+
+</html>
