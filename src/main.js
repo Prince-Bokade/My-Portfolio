@@ -28,7 +28,7 @@ async function bootstrap() {
 
   const scroller = await createSmoothScroll((progress) => {
     if (progressBar) {
-      progressBar.style.width = `${(progress * 100).toFixed(2)}%`;
+      progressBar.style.transform = `scaleX(${progress.toFixed(4)})`;
     }
     if (scene) {
       scene.setScrollProgress(progress);

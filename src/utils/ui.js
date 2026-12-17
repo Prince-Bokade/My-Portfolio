@@ -323,10 +323,14 @@ export function initRevealObserver() {
 
 export function initCardInteractions() {
   const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const hasHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  if (!hasHover) return;
+
   const glassCards = document.querySelectorAll(".glass-card");
 
   glassCards.forEach((card) => {
     card.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch") return;
       const rect = card.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
@@ -422,26 +426,65 @@ export function initNavigationUI(scrollToTarget) {
     });
   });
 
+  let cachedSections = [];
+  let cachedTriggerOffset = 0;
+
+  const measureSections = () => {
+    cachedTriggerOffset = window.innerHeight * 0.35;
+    cachedSections = Array.from(sections).map((sec) => ({
+      id: sec.id,
+      top: sec.offsetTop,
+    }));
+  };
+
+  let lastScrolled = null;
+  let lastActiveId = null;
+  let scrollRafPending = false;
+
   const updateActiveSection = () => {
-    if (header) {
-      header.classList.toggle("is-scrolled", window.scrollY > 24);
+    scrollRafPending = false;
+    const isScrolled = window.scrollY > 24;
+    if (header && isScrolled !== lastScrolled) {
+      lastScrolled = isScrolled;
+      header.classList.toggle("is-scrolled", isScrolled);
     }
 
     let activeId = "hero";
-    const triggerY = window.scrollY + window.innerHeight * 0.35;
-    sections.forEach((sec) => {
-      if (triggerY >= sec.offsetTop) {
-        activeId = sec.id;
+    const triggerY = window.scrollY + cachedTriggerOffset;
+    for (let i = 0; i < cachedSections.length; i++) {
+      if (triggerY >= cachedSections[i].top) {
+        activeId = cachedSections[i].id;
       }
-    });
+    }
 
-    navLinks.forEach((link) => {
-      const target = link.getAttribute("href")?.replace("#", "");
-      link.classList.toggle("is-active", target === activeId);
-    });
+    if (activeId !== lastActiveId) {
+      lastActiveId = activeId;
+      navLinks.forEach((link) => {
+        const target = link.getAttribute("href")?.replace("#", "");
+        link.classList.toggle("is-active", target === activeId);
+      });
+    }
   };
 
-  window.addEventListener("scroll", updateActiveSection, { passive: true });
+  const onScroll = () => {
+    if (scrollRafPending) return;
+    scrollRafPending = true;
+    requestAnimationFrame(updateActiveSection);
+  };
+
+  measureSections();
+  window.addEventListener("resize", () => {
+    measureSections();
+    updateActiveSection();
+  }, { passive: true });
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      measureSections();
+      updateActiveSection();
+    });
+  }
+
+  window.addEventListener("scroll", onScroll, { passive: true });
   updateActiveSection();
 }
 

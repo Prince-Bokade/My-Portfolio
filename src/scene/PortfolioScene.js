@@ -256,17 +256,21 @@ export class PortfolioScene {
 
     this.scrollProgress = 0;
     this.elapsed = 0;
-    this.viewportWidth = 1;
-    this.viewportHeight = 1;
+    this.viewportWidth = 0;
+    this.viewportHeight = 0;
     this.aspect = 1;
     this.isNarrow = false;
+    this.isTouchDevice = window.matchMedia("(hover: none), (pointer: coarse)").matches;
     this.baseCameraZ = 7.6;
+    this.worldHitSphere = new THREE.Sphere(new THREE.Vector3(), 1.2);
+    this.rayHitPoint = new THREE.Vector3();
+    this.canvasRect = { left: 0, top: 0, width: 1, height: 1 };
 
     this.initRenderer();
     this.initScene();
     this.initParticleGlobe();
     this.initAmbientDust();
-    this.updateViewportMetrics();
+    this.updateViewportMetrics(true);
     this.bindEvents();
   }
 
@@ -277,10 +281,24 @@ export class PortfolioScene {
     return { width, height };
   }
 
-  updateViewportMetrics() {
+  updateViewportMetrics(force = false) {
     const { width, height } = this.getViewportSize();
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = this.isTouchDevice ? 1.5 : 2;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, maxDpr);
+
+    // Ignore minor vertical-only fluctuations caused by mobile browser URL bar show/hide during scroll
     if (
+      !force &&
+      this.isTouchDevice &&
+      width === this.viewportWidth &&
+      Math.abs(height - this.viewportHeight) < 160 &&
+      pixelRatio === this.pixelRatio
+    ) {
+      return;
+    }
+
+    if (
+      !force &&
       width === this.viewportWidth &&
       height === this.viewportHeight &&
       pixelRatio === this.pixelRatio
@@ -293,6 +311,14 @@ export class PortfolioScene {
     this.aspect = width / height;
     this.isNarrow = width < 960 || this.aspect < 1.05;
     this.pixelRatio = pixelRatio;
+
+    const rect = this.canvas.getBoundingClientRect();
+    this.canvasRect = {
+      left: rect.left,
+      top: rect.top,
+      width: Math.max(rect.width, 1),
+      height: Math.max(rect.height, 1),
+    };
 
     this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
@@ -340,9 +366,9 @@ export class PortfolioScene {
     this.hitSphere = new THREE.Mesh(hitGeo, hitMat);
     this.rig.add(this.hitSphere);
 
-    const sphereCount = 12500;
-    const bandCount = 6000;
-    const haloCount = 2000;
+    const sphereCount = this.isTouchDevice ? 8500 : 12500;
+    const bandCount = this.isTouchDevice ? 4200 : 6000;
+    const haloCount = this.isTouchDevice ? 1200 : 2000;
     const totalCount = sphereCount + bandCount + haloCount;
 
     const positions = new Float32Array(totalCount * 3);
@@ -518,9 +544,9 @@ export class PortfolioScene {
 
   bindEvents() {
     this.onPointerMove = (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
-      const ny = -((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1;
+      if (e.pointerType === "touch") return;
+      const nx = ((e.clientX - this.canvasRect.left) / this.canvasRect.width) * 2 - 1;
+      const ny = -((e.clientY - this.canvasRect.top) / this.canvasRect.height) * 2 + 1;
       this.pointer.targetX = nx;
       this.pointer.targetY = ny;
       this.ndcPointer.set(nx, ny);
@@ -532,18 +558,13 @@ export class PortfolioScene {
     };
 
     this.onPointerDown = (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
-      const ny = -((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1;
+      if (e.button !== 2) return;
+      const nx = ((e.clientX - this.canvasRect.left) / this.canvasRect.width) * 2 - 1;
+      const ny = -((e.clientY - this.canvasRect.top) / this.canvasRect.height) * 2 + 1;
       this.ndcPointer.set(nx, ny);
 
-      if (e.button === 2) {
-        this.rig.updateMatrixWorld(true);
-        this.raycaster.setFromCamera(this.ndcPointer, this.camera);
-        const hits = this.raycaster.intersectObject(this.hitSphere, false);
-        if (hits.length > 0) {
-          this.isSphereRightPressed = true;
-        }
+      if (this.intersectGlobeSphere()) {
+        this.isSphereRightPressed = true;
       }
     };
 
@@ -558,14 +579,10 @@ export class PortfolioScene {
     };
 
     this.onContextMenu = (e) => {
-      const rect = this.canvas.getBoundingClientRect();
-      const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
-      const ny = -((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1;
+      const nx = ((e.clientX - this.canvasRect.left) / this.canvasRect.width) * 2 - 1;
+      const ny = -((e.clientY - this.canvasRect.top) / this.canvasRect.height) * 2 + 1;
       this.ndcPointer.set(nx, ny);
-      this.rig.updateMatrixWorld(true);
-      this.raycaster.setFromCamera(this.ndcPointer, this.camera);
-      const hits = this.raycaster.intersectObject(this.hitSphere, false);
-      if (this.isSphereRightPressed || hits.length > 0) {
+      if (this.isSphereRightPressed || this.intersectGlobeSphere()) {
         e.preventDefault();
       }
     };
@@ -597,12 +614,17 @@ export class PortfolioScene {
     this.scrollProgress = THREE.MathUtils.clamp(progress, 0, 1);
   }
 
-  updateHoverRaycast() {
+  intersectGlobeSphere() {
+    if (this.ndcPointer.x > 1.5 || this.ndcPointer.y > 1.5) return false;
+    this.worldHitSphere.center.copy(this.rig.position);
+    this.worldHitSphere.radius = 1.2 * this.rig.scale.x;
     this.raycaster.setFromCamera(this.ndcPointer, this.camera);
-    const hits = this.raycaster.intersectObject(this.hitSphere, false);
+    return this.raycaster.ray.intersectSphere(this.worldHitSphere, this.rayHitPoint) !== null;
+  }
 
-    if (hits.length > 0) {
-      const localHit = this.globePoints.worldToLocal(hits[0].point.clone());
+  updateHoverRaycast() {
+    if (this.intersectGlobeSphere()) {
+      const localHit = this.globePoints.worldToLocal(this.rayHitPoint.clone());
       this.targetHoverPoint.copy(localHit);
       this.targetHoverStrength = 1.0;
     } else {
@@ -611,9 +633,6 @@ export class PortfolioScene {
   }
 
   update(dt) {
-    // Keep buffer size strictly locked to rendered canvas dimensions to prevent any mobile compression
-    this.updateViewportMetrics();
-
     const safeDt = Math.min(dt, 0.05);
     this.elapsed += safeDt;
 
