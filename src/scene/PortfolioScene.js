@@ -279,7 +279,12 @@ export class PortfolioScene {
 
   updateViewportMetrics() {
     const { width, height } = this.getViewportSize();
-    if (width === this.viewportWidth && height === this.viewportHeight) {
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    if (
+      width === this.viewportWidth &&
+      height === this.viewportHeight &&
+      pixelRatio === this.pixelRatio
+    ) {
       return;
     }
 
@@ -287,7 +292,7 @@ export class PortfolioScene {
     this.viewportHeight = height;
     this.aspect = width / height;
     this.isNarrow = width < 960 || this.aspect < 1.05;
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.pixelRatio = pixelRatio;
 
     this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
