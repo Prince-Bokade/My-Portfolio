@@ -18,7 +18,7 @@
 
   --text-primary: #fafafa;
   --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-muted: #94a3b8;
 
   --accent-primary: #f5c16c;
   --accent-secondary: #d97736;
@@ -56,6 +56,7 @@ html {
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.6;
+  scroll-padding-top: var(--header-height);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
@@ -93,6 +94,35 @@ button {
   border: none;
   background: none;
   color: inherit;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 3px;
+}
+
+main:focus {
+  outline: none;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100%;
+  left: 1rem;
+  z-index: 100;
+  padding: 0.7rem 1.1rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-primary);
+  color: var(--btn-primary-text);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus {
+  top: 1rem;
 }
 
 /* Custom Scrollbar */
@@ -227,6 +257,9 @@ main,
 }
 
 .nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--text-secondary);
@@ -240,7 +273,7 @@ main,
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -2px;
+  bottom: 6px;
   height: 1.5px;
   background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
   transform: scaleX(0);
@@ -307,8 +340,8 @@ main,
   justify-content: center;
   align-items: center;
   gap: 5px;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--surface);
@@ -357,6 +390,11 @@ main,
 }
 
 .mobile-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 1.25rem;
   font-family: var(--font-display);
   font-size: 1.75rem;
   font-weight: 600;
@@ -371,13 +409,13 @@ main,
 
 /* Sections */
 .section {
-  padding: clamp(5rem, 11vh, 8.5rem) 0;
+  padding: clamp(3.75rem, 8vh, 6rem) 0;
   position: relative;
 }
 
 .section-header {
   max-width: 780px;
-  margin-bottom: clamp(2.5rem, 5vw, 3.75rem);
+  margin-bottom: clamp(1.75rem, 3.5vw, 2.75rem);
 }
 
 .section-index {
@@ -427,8 +465,10 @@ main,
 .eyebrow {
   font-family: var(--font-mono);
   font-size: 0.8rem;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
+  line-height: 1.65;
   color: var(--accent-primary);
+  text-wrap: balance;
   margin-bottom: 1.15rem;
 }
 
@@ -438,6 +478,7 @@ main,
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.04em;
+  text-wrap: balance;
   margin-bottom: 1.15rem;
 }
 
@@ -767,7 +808,7 @@ main,
 
 .certificate-card.placeholder-card,
 .project-card.placeholder-card {
-  min-height: 170px;
+  min-height: 112px;
   justify-content: flex-start;
   align-items: flex-start;
   border-style: dashed;
@@ -960,6 +1001,8 @@ main,
 .back-to-top {
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
+  padding: 0.25rem 0;
   gap: 0.4rem;
   font-family: var(--font-mono);
   font-size: 0.78rem;
@@ -1011,6 +1054,16 @@ main,
 }
 
 /* Responsive Breakpoints */
+@media (max-width: 1100px) {
+  .nav-links {
+    gap: 1.25rem;
+  }
+
+  .status-pill {
+    display: none;
+  }
+}
+
 @media (max-width: 960px) {
   .hero-grid {
     grid-template-columns: 1fr;
@@ -1025,18 +1078,19 @@ main,
   }
 }
 
-@media (max-width: 768px) {
-  :root {
-    --header-height: 64px;
-  }
-
-  .nav-links,
-  .status-pill {
+@media (max-width: 900px) {
+  .nav-links {
     display: none;
   }
 
   .menu-toggle {
     display: inline-flex;
+  }
+}
+
+@media (max-width: 768px) {
+  :root {
+    --header-height: 64px;
   }
 
   .section {
@@ -1116,7 +1170,7 @@ main,
 
   .certificate-card.placeholder-card,
   .project-card.placeholder-card {
-    min-height: 135px;
+    min-height: 100px;
   }
 }
 

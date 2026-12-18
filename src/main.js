@@ -38,7 +38,14 @@ async function bootstrap() {
   initNavigationUI((target) => scroller.scrollTo(target));
 
   let lastTime = performance.now();
+  let rafId = null;
+
   const tick = (now) => {
+    if (document.hidden) {
+      rafId = null;
+      return;
+    }
+
     const dt = (now - lastTime) / 1000;
     lastTime = now;
 
@@ -47,10 +54,24 @@ async function bootstrap() {
       scene.update(dt);
     }
 
-    requestAnimationFrame(tick);
+    rafId = requestAnimationFrame(tick);
   };
 
-  requestAnimationFrame(tick);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    } else if (rafId === null) {
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(tick);
+    }
+  });
+
+  if (!document.hidden) {
+    rafId = requestAnimationFrame(tick);
+  }
 }
 
 bootstrap();

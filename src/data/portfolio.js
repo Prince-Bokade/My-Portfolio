@@ -2,7 +2,7 @@ export const PORTFOLIO_DATA = {
   profile: {
     brandName: "Prince",
     availability: "Available for work",
-    eyebrow: "AI ENGINEER \u00A0•\u00A0 CREATIVE DEVELOPER \u00A0•\u00A0 B.TECH (CSE)",
+    eyebrow: "AI\u00A0ENGINEER • CREATIVE\u00A0DEVELOPER • B.TECH\u00A0(CSE)",
     subtitle:
       "I'm Prince Bokade, a B.Tech (CSE) student, and AI/ML enthusiast passionate about technology and innovation. I build web experiences, explore intelligent systems, and transform creative ideas into practical digital solutions. Always learning, experimenting, and building.",
     email: "princebokade748@gmail.com",

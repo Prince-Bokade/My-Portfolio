@@ -243,7 +243,8 @@ const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
 export class PortfolioScene {
   constructor(canvas) {
     this.canvas = canvas;
-    this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    this.reducedMotion = this.motionQuery.matches;
     this.pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
     this.ndcPointer = new THREE.Vector2(99, 99);
     this.raycaster = new THREE.Raycaster();
@@ -251,6 +252,7 @@ export class PortfolioScene {
     this.targetHoverPoint = new THREE.Vector3(0, 0, 2);
     this.hoverStrength = 0;
     this.targetHoverStrength = 0;
+    this.touchPulseTimer = 0;
     this.isSphereRightPressed = false;
     this.pressScale = 1.0;
 
@@ -558,15 +560,37 @@ export class PortfolioScene {
     };
 
     this.onPointerDown = (e) => {
-      if (e.button !== 2) return;
       const nx = ((e.clientX - this.canvasRect.left) / this.canvasRect.width) * 2 - 1;
       const ny = -((e.clientY - this.canvasRect.top) / this.canvasRect.height) * 2 + 1;
       this.ndcPointer.set(nx, ny);
 
-      if (this.intersectGlobeSphere()) {
+      if (e.pointerType === "touch") {
+        this.pointer.targetX = nx * 0.5;
+        this.pointer.targetY = ny * 0.5;
+        if (this.intersectGlobeSphere()) {
+          const localHit = this.globePoints.worldToLocal(this.rayHitPoint.clone());
+          this.targetHoverPoint.copy(localHit);
+          this.touchPulseTimer = 0.7;
+          this.targetHoverStrength = 1.0;
+        }
+        return;
+      }
+
+      if (e.button === 2 && this.intersectGlobeSphere()) {
         this.isSphereRightPressed = true;
       }
     };
+
+    this.onMotionChange = (e) => {
+      this.reducedMotion = e.matches;
+      if (this.globeMaterial) {
+        this.globeMaterial.uniforms.uReducedMotion.value = this.reducedMotion ? 1.0 : 0.0;
+      }
+    };
+
+    if (this.motionQuery.addEventListener) {
+      this.motionQuery.addEventListener("change", this.onMotionChange);
+    }
 
     this.onPointerUp = (e) => {
       if (e.button === 2) {
@@ -623,6 +647,11 @@ export class PortfolioScene {
   }
 
   updateHoverRaycast() {
+    if (this.touchPulseTimer > 0) {
+      this.targetHoverStrength = 1.0;
+      return;
+    }
+
     if (this.intersectGlobeSphere()) {
       const localHit = this.globePoints.worldToLocal(this.rayHitPoint.clone());
       this.targetHoverPoint.copy(localHit);
@@ -635,6 +664,13 @@ export class PortfolioScene {
   update(dt) {
     const safeDt = Math.min(dt, 0.05);
     this.elapsed += safeDt;
+
+    if (this.touchPulseTimer > 0) {
+      this.touchPulseTimer = Math.max(0, this.touchPulseTimer - safeDt);
+      if (this.touchPulseTimer === 0) {
+        this.ndcPointer.set(99, 99);
+      }
+    }
 
     this.pointer.x = damp(this.pointer.x, this.pointer.targetX, 5.0, safeDt);
     this.pointer.y = damp(this.pointer.y, this.pointer.targetY, 5.0, safeDt);
@@ -710,6 +746,9 @@ export class PortfolioScene {
     }
     if (window.visualViewport) {
       window.visualViewport.removeEventListener("resize", this.onResize);
+    }
+    if (this.motionQuery && this.motionQuery.removeEventListener && this.onMotionChange) {
+      this.motionQuery.removeEventListener("change", this.onMotionChange);
     }
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("pointerleave", this.onPointerLeave);
