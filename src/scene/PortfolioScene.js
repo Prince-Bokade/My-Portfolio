@@ -44,14 +44,13 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
   uniform float uHoverStrength;
   uniform float uReducedMotion;
   uniform vec3 uRingAxis;
+  uniform float uMorph;
 
   attribute float aSize;
   attribute float aRandom;
   attribute float aBand;
   attribute vec3 aTargetPos;
-  attribute float aRingAngle;
-  attribute float aOrbitIdx;
-  attribute float aOrbitAngle;
+  attribute float aGyroMeta;
 
   varying float vRandom;
   varying float vBand;
@@ -66,109 +65,71 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
     return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
   }
 
-  vec3 getAtomicCorePos(float orbitIdx, float baseAngle, vec3 nucleusPos, float rand, float time, float reducedMotion, out float coreEnergy) {
-    if (orbitIdx < -0.5) {
-      // Dense pulsing atomic nucleus at exact center (0,0,0)
-      float pulse = (reducedMotion > 0.5) ? 1.0 : (1.0 + 0.075 * sin(time * 3.4));
-      vec3 nuc = (reducedMotion > 0.5)
-        ? nucleusPos
-        : rotateAround(nucleusPos, normalize(vec3(0.25, 1.0, 0.15)), time * 0.85);
-      coreEnergy = 0.88 + 0.12 * sin(time * 3.4 + rand * 6.2831);
-      return nuc * pulse;
-    }
-
-    // Three interlocking 3D elliptical electron orbitals
-    float spinSpeed = (reducedMotion > 0.5) ? 0.0 : (1.25 + orbitIdx * 0.14);
-    float angle = baseAngle + time * spinSpeed;
-    float rx = 0.56;
-    float ry = 0.20;
-    float thickness = (fract(rand * 19.37) - 0.5) * 0.024;
-    float radialJitter = (fract(rand * 7.13) - 0.5) * 0.02;
-
-    vec3 p = vec3((rx + radialJitter) * cos(angle), (ry + radialJitter) * sin(angle), thickness);
-
-    // 3D inclination + 60-degree symmetric atomic arrangement
-    p = rotateAround(p, vec3(1.0, 0.0, 0.0), 0.52);
-    p = rotateAround(p, vec3(0.0, 0.0, 1.0), orbitIdx * 1.04719755);
-    p = rotateAround(p, normalize(vec3(0.3, 1.0, 0.0)), 0.22);
-
-    // Electron energy packets racing along each orbital ring
-    float packet = pow(max(0.001, 0.5 + 0.5 * cos(angle - time * 1.8 + orbitIdx * 2.094)), 5.0);
-    coreEnergy = 0.42 + packet * 0.58;
-    return p;
-  }
-
   void main() {
     vRandom = aRandom;
     vBand = aBand;
     vCoreGlow = 0.0;
 
-    vec3 pos = position;
-
-    // Luminous golden strip choreography:
-    // 1. Gently rotating circular ring -> 2. Staggered spiral flow into exact center -> 3. Atomic Core (nucleus + 3 electron orbitals)
-    if (aBand > 0.5) {
-      float cycle = mod(uTime, 24.0);
-      float morphGlobal = 0.0;
-
-      if (uReducedMotion > 0.5) {
-        morphGlobal = 1.0;
-      } else if (cycle < 3.0) {
-        morphGlobal = 0.0;
-      } else if (cycle < 9.5) {
-        float k = (cycle - 3.0) / 6.5;
-        morphGlobal = k * k * (3.0 - 2.0 * k);
-      } else if (cycle < 19.5) {
-        morphGlobal = 1.0;
-      } else {
-        float k = (cycle - 19.5) / 4.5;
-        morphGlobal = 1.0 - k * k * (3.0 - 2.0 * k);
+    // 1. Sphere state position
+    vec3 spherePos = position;
+    if (uReducedMotion < 0.5) {
+      if (aBand > 0.5) {
+        spherePos = rotateAround(spherePos, uRingAxis, uTime * 0.34);
       }
-
-      // Staggered organic detachment from the circular ring
-      float delay = aRandom * 0.28 + (0.5 + 0.5 * sin(aRingAngle * 2.0)) * 0.16;
-      float p = clamp((morphGlobal - delay) / 0.56, 0.0, 1.0);
-      float t = p * p * (3.0 - 2.0 * p);
-
-      // Gentle continuous rotation while in circular ring state
-      float ringSpin = (uReducedMotion > 0.5) ? 0.0 : uTime * 0.38;
-      vec3 ringPos = rotateAround(pos, uRingAxis, ringSpin);
-
-      // Spiral inward toward the exact center (0,0,0), pinch at core, then crystallize into Atomic Core
-      float swirl = sin(t * 3.14159265) * (2.6 + aRandom * 1.4);
-      vec3 swirledRing = rotateAround(ringPos, uRingAxis, swirl);
-
-      float wRing = 1.0 - smoothstep(0.0, 0.54, t);
-      float wAtom = smoothstep(0.46, 1.0, t);
-      float centerBurst = sin(t * 3.14159265);
-
-      float atomEnergy = 0.0;
-      vec3 atomPos = getAtomicCorePos(aOrbitIdx, aOrbitAngle, aTargetPos, aRandom, uTime, uReducedMotion, atomEnergy);
-
-      pos = swirledRing * wRing + atomPos * wAtom;
-
-      // Tiny spiral energy spread right at the center pinch so the core feels electric
-      if (centerBurst > 0.01) {
-        vec3 coreDrift = vec3(
-          cos(aRandom * 6.2831 + uTime * 4.0),
-          sin(aRandom * 12.566 + uTime * 3.5),
-          sin(aRandom * 6.2831 - uTime * 4.0)
-        ) * (0.045 * centerBurst);
-        pos += coreDrift;
-      }
-
-      vCoreGlow = max(centerBurst * 0.9, wAtom * atomEnergy);
-    } else if (uReducedMotion < 0.5) {
-      vec3 radialDir0 = normalize(pos + vec3(0.0001));
-      float wave = sin(uTime * 1.3 + aRandom * 6.2831 + pos.y * 2.4) * 0.016;
-      pos += radialDir0 * wave * 0.65;
+      vec3 sphereDir = normalize(spherePos + vec3(0.0001));
+      float wave = sin(uTime * 1.3 + aRandom * 6.2831 + spherePos.y * 2.4) * 0.016;
+      spherePos += sphereDir * wave * (0.65 + max(aBand, 0.0) * 0.45);
     }
+
+    // 2. Quantum Gyroscope state position (core, 3 nested gimbal particle rings, axial pins, field halo)
+    vec3 gyroPos = aTargetPos;
+    float role = aGyroMeta;
+    if (uReducedMotion < 0.5) {
+      if (role < 0.5) {
+        // Pulsing quantum core cloud
+        float pulse = 1.0 + 0.1 * sin(uTime * 3.8 + aRandom * 2.0);
+        gyroPos = rotateAround(gyroPos * pulse, normalize(vec3(0.3, 1.0, 0.2)), uTime * 1.4);
+        vCoreGlow = 0.9 + 0.1 * sin(uTime * 3.8 + aRandom * 6.2831);
+      } else if (role < 1.5) {
+        // Outer gimbal sparkle stream
+        gyroPos = rotateAround(gyroPos, vec3(0.0, 1.0, 0.0), uTime * 0.35);
+        vCoreGlow = 0.45 + 0.35 * pow(max(0.001, 0.5 + 0.5 * sin(uTime * 2.2 + aRandom * 18.0)), 4.0);
+      } else if (role < 2.5) {
+        // Middle gimbal sparkle stream
+        gyroPos = rotateAround(gyroPos, vec3(0.0, 1.0, 0.0), uTime * 0.35);
+        gyroPos = rotateAround(gyroPos, vec3(1.0, 0.0, 0.0), uTime * 0.65);
+        vCoreGlow = 0.52 + 0.38 * pow(max(0.001, 0.5 + 0.5 * sin(uTime * 2.8 + aRandom * 18.0)), 4.0);
+      } else if (role < 3.5) {
+        // Inner gimbal sparkle stream
+        gyroPos = rotateAround(gyroPos, vec3(0.0, 1.0, 0.0), uTime * 0.35);
+        gyroPos = rotateAround(gyroPos, vec3(1.0, 0.0, 0.0), uTime * 0.65);
+        gyroPos = rotateAround(gyroPos, vec3(0.0, 0.0, 1.0), -uTime * 1.1);
+        vCoreGlow = 0.6 + 0.4 * pow(max(0.001, 0.5 + 0.5 * sin(uTime * 3.5 + aRandom * 18.0)), 4.0);
+      } else {
+        // Subtle ambient quantum field halo
+        gyroPos = rotateAround(gyroPos, vec3(0.0, 1.0, 0.0), -uTime * 0.12);
+        vCoreGlow = 0.2;
+      }
+    }
+
+    // Staggered vortex morph between Sphere and Quantum Gyroscope
+    float delay = aRandom * 0.24 + (0.5 + 0.5 * sin(position.y * 2.6 + position.x * 2.0)) * 0.12;
+    float p = clamp((uMorph - delay) / 0.64, 0.0, 1.0);
+    float morphT = p * p * (3.0 - 2.0 * p);
+
+    float swirl = sin(morphT * 3.14159265);
+    vec3 pos = mix(spherePos, gyroPos, morphT);
+    if (swirl > 0.001) {
+      pos = rotateAround(pos, vec3(0.0, 1.0, 0.0), swirl * (2.1 + aRandom * 0.9));
+      pos += normalize(pos + vec3(0.0001)) * (swirl * 0.12 * (aRandom - 0.35));
+    }
+    vCoreGlow = max(vCoreGlow * morphT, swirl * 0.65);
 
     vec3 radialDir = normalize(pos + vec3(0.0001));
 
     // Interactive hover dispersion & swirl around 3D raycast intersection
     float hoverDist = distance(pos, uHoverPoint);
-    float hoverRadius = 0.72;
+    float hoverRadius = mix(0.72, 0.92, morphT);
     float influence = smoothstep(hoverRadius, 0.0, hoverDist) * uHoverStrength;
     vHover = influence;
 
@@ -378,32 +339,22 @@ export class PortfolioScene {
     const sizes = new Float32Array(totalCount);
     const randoms = new Float32Array(totalCount);
     const bands = new Float32Array(totalCount);
-    const ringAngles = new Float32Array(totalCount);
-    const orbitIndices = new Float32Array(totalCount);
-    const orbitAngles = new Float32Array(totalCount);
+    const gyroMeta = new Float32Array(totalCount);
 
     const radius = GLOBE_RADIUS;
     const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
-    // 1. Main dense Fibonacci sphere with subtle organic jitter
+    // 1. Main dense Fibonacci sphere positions
     let idx = 0;
     for (let i = 0; i < sphereCount; i++) {
       const y = 1 - (i / (sphereCount - 1)) * 2;
       const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
       const theta = goldenAngle * i + (Math.random() - 0.5) * 0.08;
-
       const radialJitter = radius + (Math.random() - 0.5) * 0.05;
-      const x = Math.cos(theta) * rAtY * radialJitter;
-      const z = Math.sin(theta) * rAtY * radialJitter;
-      const py = y * radialJitter;
 
-      positions[idx * 3] = x;
-      positions[idx * 3 + 1] = py;
-      positions[idx * 3 + 2] = z;
-
-      targetPositions[idx * 3] = x;
-      targetPositions[idx * 3 + 1] = py;
-      targetPositions[idx * 3 + 2] = z;
+      positions[idx * 3] = Math.cos(theta) * rAtY * radialJitter;
+      positions[idx * 3 + 1] = y * radialJitter;
+      positions[idx * 3 + 2] = Math.sin(theta) * rAtY * radialJitter;
 
       sizes[idx] = 0.7 + Math.random() * 0.9;
       randoms[idx] = Math.random();
@@ -411,13 +362,10 @@ export class PortfolioScene {
       idx++;
     }
 
-    // 2. Luminous golden circular strip -> flows inward to exact center -> forms Atomic Core
+    // 2. Luminous golden equatorial strip
     const bandTilt = new THREE.Euler(0.18, 0.0, -0.14);
     const ringAxis = new THREE.Vector3(0, 1, 0).applyEuler(bandTilt).normalize();
     const ringVec = new THREE.Vector3();
-
-    const nucleusCount = 2100;
-    const nucleusRadius = 0.15;
 
     for (let i = 0; i < bandCount; i++) {
       const angle = Math.random() * Math.PI * 2;
@@ -435,32 +383,9 @@ export class PortfolioScene {
       positions[idx * 3 + 1] = ringVec.y;
       positions[idx * 3 + 2] = ringVec.z;
 
-      if (i < nucleusCount) {
-        // Dense central atomic nucleus sphere
-        const u = Math.random();
-        const v = Math.random();
-        const nTheta = 2 * Math.PI * u;
-        const nPhi = Math.acos(2 * v - 1);
-        const nr = Math.pow(Math.random(), 0.55) * nucleusRadius;
-
-        targetPositions[idx * 3] = nr * Math.sin(nPhi) * Math.cos(nTheta);
-        targetPositions[idx * 3 + 1] = nr * Math.cos(nPhi);
-        targetPositions[idx * 3 + 2] = nr * Math.sin(nPhi) * Math.sin(nTheta);
-
-        orbitIndices[idx] = -1.0;
-        orbitAngles[idx] = 0.0;
-        sizes[idx] = 0.95 + Math.random() * 1.2;
-      } else {
-        // 3 intersecting elliptical atomic electron orbitals
-        const orbitalParticleIdx = i - nucleusCount;
-        orbitIndices[idx] = orbitalParticleIdx % 3;
-        orbitAngles[idx] = Math.random() * Math.PI * 2;
-        sizes[idx] = 0.85 + Math.random() * 1.1;
-      }
-
+      sizes[idx] = 0.85 + Math.random() * 1.15;
       randoms[idx] = Math.random();
       bands[idx] = 1.0;
-      ringAngles[idx] = angle;
       idx++;
     }
 
@@ -472,22 +397,80 @@ export class PortfolioScene {
       const phi = Math.acos(2 * v - 1);
       const r = radius * (1.06 + Math.pow(Math.random(), 1.3) * 0.34);
 
-      const x = r * Math.sin(phi) * Math.cos(theta);
-      const y = r * Math.cos(phi);
-      const z = r * Math.sin(phi) * Math.sin(theta);
-
-      positions[idx * 3] = x;
-      positions[idx * 3 + 1] = y;
-      positions[idx * 3 + 2] = z;
-
-      targetPositions[idx * 3] = x;
-      targetPositions[idx * 3 + 1] = y;
-      targetPositions[idx * 3 + 2] = z;
+      positions[idx * 3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[idx * 3 + 1] = r * Math.cos(phi);
+      positions[idx * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
 
       sizes[idx] = 0.55 + Math.random() * 0.7;
       randoms[idx] = Math.random();
       bands[idx] = -1.0;
       idx++;
+    }
+
+    // 4. Target Quantum Gyroscope positions across all particles
+    const coreEnd = Math.floor(totalCount * 0.18);
+    const outerEnd = Math.floor(totalCount * 0.44);
+    const midEnd = Math.floor(totalCount * 0.68);
+    const innerEnd = Math.floor(totalCount * 0.88);
+
+    for (let i = 0; i < totalCount; i++) {
+      let tx = 0;
+      let ty = 0;
+      let tz = 0;
+      let role = 0.0;
+
+      if (i < coreEnd) {
+        // Dense pulsing Quantum Core sphere at center
+        const u = Math.random();
+        const v = Math.random();
+        const theta = 2 * Math.PI * u;
+        const phi = Math.acos(2 * v - 1);
+        const r = Math.pow(Math.random(), 0.55) * 0.24;
+        tx = r * Math.sin(phi) * Math.cos(theta);
+        ty = r * Math.cos(phi);
+        tz = r * Math.sin(phi) * Math.sin(theta);
+        role = 0.0;
+      } else if (i < outerEnd) {
+        // Outer Gimbal Ring (vertical XY plane, radius 1.18)
+        const a = Math.random() * Math.PI * 2;
+        const jr = 1.18 + (Math.random() - 0.5) * 0.07;
+        tx = Math.cos(a) * jr;
+        ty = Math.sin(a) * jr;
+        tz = (Math.random() - 0.5) * 0.05;
+        role = 1.0;
+      } else if (i < midEnd) {
+        // Middle Gimbal Ring (XZ plane, radius 0.90)
+        const a = Math.random() * Math.PI * 2;
+        const jr = 0.90 + (Math.random() - 0.5) * 0.06;
+        tx = Math.cos(a) * jr;
+        ty = (Math.random() - 0.5) * 0.04;
+        tz = Math.sin(a) * jr;
+        role = 2.0;
+      } else if (i < innerEnd) {
+        // Inner Gimbal Ring (YZ plane, radius 0.62)
+        const a = Math.random() * Math.PI * 2;
+        const jr = 0.62 + (Math.random() - 0.5) * 0.05;
+        tx = (Math.random() - 0.5) * 0.04;
+        ty = Math.cos(a) * jr;
+        tz = Math.sin(a) * jr;
+        role = 3.0;
+      } else {
+        // Spherical quantum energy field halo
+        const u = Math.random();
+        const v = Math.random();
+        const theta = 2 * Math.PI * u;
+        const phi = Math.acos(2 * v - 1);
+        const r = 1.24 + Math.pow(Math.random(), 1.4) * 0.36;
+        tx = r * Math.sin(phi) * Math.cos(theta);
+        ty = r * Math.cos(phi);
+        tz = r * Math.sin(phi) * Math.sin(theta);
+        role = 4.0;
+      }
+
+      targetPositions[i * 3] = tx;
+      targetPositions[i * 3 + 1] = ty;
+      targetPositions[i * 3 + 2] = tz;
+      gyroMeta[i] = role;
     }
 
     const geometry = new THREE.BufferGeometry();
@@ -496,9 +479,7 @@ export class PortfolioScene {
     geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
     geometry.setAttribute("aRandom", new THREE.BufferAttribute(randoms, 1));
     geometry.setAttribute("aBand", new THREE.BufferAttribute(bands, 1));
-    geometry.setAttribute("aRingAngle", new THREE.BufferAttribute(ringAngles, 1));
-    geometry.setAttribute("aOrbitIdx", new THREE.BufferAttribute(orbitIndices, 1));
-    geometry.setAttribute("aOrbitAngle", new THREE.BufferAttribute(orbitAngles, 1));
+    geometry.setAttribute("aGyroMeta", new THREE.BufferAttribute(gyroMeta, 1));
 
     this.globeMaterial = new THREE.ShaderMaterial({
       vertexShader: PARTICLE_VERTEX_SHADER,
@@ -513,11 +494,99 @@ export class PortfolioScene {
         uHoverStrength: { value: 0 },
         uReducedMotion: { value: this.reducedMotion ? 1.0 : 0.0 },
         uRingAxis: { value: ringAxis },
+        uMorph: { value: 0 },
       },
     });
 
     this.globePoints = new THREE.Points(geometry, this.globeMaterial);
     this.rig.add(this.globePoints);
+
+    this.initQuantumGyroscope3D();
+  }
+
+  initQuantumGyroscope3D() {
+    this.gyroGroup = new THREE.Group();
+    this.gyroGroup.visible = false;
+
+    this.gyroCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xffefc9,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.gyroRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf5c16c,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.gyroGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xe08a38,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    // Nested true 3D gimbal hierarchy: outer -> middle -> inner -> pulsing core
+    this.gyroOuter = new THREE.Group();
+    const outerCore = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.016, 16, 128), this.gyroRingMat);
+    const outerGlow = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.042, 12, 128), this.gyroGlowMat);
+    this.gyroOuter.add(outerCore, outerGlow);
+
+    // Outer polar axle pivot pins (connecting outer to middle)
+    const pinGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.28, 12);
+    const outerPinTop = new THREE.Mesh(pinGeo, this.gyroCoreMat);
+    outerPinTop.position.set(0, 1.04, 0);
+    const outerPinBot = new THREE.Mesh(pinGeo, this.gyroCoreMat);
+    outerPinBot.position.set(0, -1.04, 0);
+    this.gyroOuter.add(outerPinTop, outerPinBot);
+
+    // Outer gimbal cardinal glowing nodes
+    const nodeGeo = new THREE.SphereGeometry(0.045, 14, 14);
+    [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].forEach((a) => {
+      const node = new THREE.Mesh(nodeGeo, this.gyroCoreMat);
+      node.position.set(Math.cos(a) * 1.18, Math.sin(a) * 1.18, 0);
+      this.gyroOuter.add(node);
+    });
+
+    this.gyroMiddle = new THREE.Group();
+    const midCore = new THREE.Mesh(new THREE.TorusGeometry(0.90, 0.014, 16, 128), this.gyroRingMat);
+    midCore.rotation.x = Math.PI * 0.5;
+    const midGlow = new THREE.Mesh(new THREE.TorusGeometry(0.90, 0.036, 12, 128), this.gyroGlowMat);
+    midGlow.rotation.x = Math.PI * 0.5;
+    this.gyroMiddle.add(midCore, midGlow);
+
+    // Middle axle pivot pins along X (connecting middle to inner)
+    const midPinGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.28, 12);
+    const midPinL = new THREE.Mesh(midPinGeo, this.gyroCoreMat);
+    midPinL.rotation.z = Math.PI * 0.5;
+    midPinL.position.set(-0.76, 0, 0);
+    const midPinR = new THREE.Mesh(midPinGeo, this.gyroCoreMat);
+    midPinR.rotation.z = Math.PI * 0.5;
+    midPinR.position.set(0.76, 0, 0);
+    this.gyroMiddle.add(midPinL, midPinR);
+
+    this.gyroInner = new THREE.Group();
+    const innerCore = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.013, 16, 96), this.gyroCoreMat);
+    innerCore.rotation.y = Math.PI * 0.5;
+    const innerGlow = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.032, 12, 96), this.gyroGlowMat);
+    innerGlow.rotation.y = Math.PI * 0.5;
+    this.gyroInner.add(innerCore, innerGlow);
+
+    // Quantum inner energy core + soft halo shell + miniature quantum ring
+    this.gyroCoreMesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 24), this.gyroCoreMat);
+    const coreHalo = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 20), this.gyroGlowMat);
+    const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.008, 10, 64), this.gyroCoreMat);
+    coreRing.rotation.x = 0.72;
+    this.gyroInner.add(this.gyroCoreMesh, coreHalo, coreRing);
+
+    this.gyroMiddle.add(this.gyroInner);
+    this.gyroOuter.add(this.gyroMiddle);
+    this.gyroGroup.add(this.gyroOuter);
+    this.globePoints.add(this.gyroGroup);
   }
 
   initAmbientDust() {
@@ -731,6 +800,44 @@ export class PortfolioScene {
     this.globeMaterial.uniforms.uTime.value = this.elapsed;
     this.globeMaterial.uniforms.uHoverPoint.value.copy(this.hoverPoint);
     this.globeMaterial.uniforms.uHoverStrength.value = this.hoverStrength;
+
+    // 24s automatic cycle: Sphere (0..3s) -> Vortex Morph (3..8.5s) -> Quantum Gyroscope (8.5..19.5s) -> Sphere (24s)
+    const cycle = this.elapsed % 24.0;
+    let morphGlobal = 0.0;
+    if (this.reducedMotion) {
+      morphGlobal = 1.0;
+    } else if (cycle >= 3.0 && cycle < 8.5) {
+      const k = (cycle - 3.0) / 5.5;
+      morphGlobal = k * k * (3 - 2 * k);
+    } else if (cycle >= 8.5 && cycle < 19.5) {
+      morphGlobal = 1.0;
+    } else if (cycle >= 19.5) {
+      const k = (cycle - 19.5) / 4.5;
+      morphGlobal = 1.0 - k * k * (3 - 2 * k);
+    }
+    this.globeMaterial.uniforms.uMorph.value = morphGlobal;
+
+    if (this.gyroGroup) {
+      const gyroVis = THREE.MathUtils.smoothstep(morphGlobal, 0.32, 0.96);
+      this.gyroGroup.visible = gyroVis > 0.005;
+      if (this.gyroGroup.visible) {
+        const hoverBoost = 1.0 + this.hoverStrength * 0.3;
+        this.gyroGroup.scale.setScalar(
+          THREE.MathUtils.lerp(0.68, 1.0, gyroVis) * (1.0 + this.hoverStrength * 0.03)
+        );
+        this.gyroCoreMat.opacity = Math.min(0.92 * gyroVis * hoverBoost, 1.0);
+        this.gyroRingMat.opacity = Math.min(0.76 * gyroVis * hoverBoost, 0.95);
+        this.gyroGlowMat.opacity = Math.min(0.18 * gyroVis * hoverBoost, 0.38);
+
+        if (!this.reducedMotion) {
+          const speedBoost = 1.0 + this.hoverStrength * 0.65;
+          this.gyroOuter.rotation.y += safeDt * 0.35 * speedBoost;
+          this.gyroMiddle.rotation.x += safeDt * 0.65 * speedBoost;
+          this.gyroInner.rotation.z -= safeDt * 1.1 * speedBoost;
+          this.gyroCoreMesh.scale.setScalar(1.0 + Math.sin(this.elapsed * 3.8) * 0.08);
+        }
+      }
+    }
 
     this.camera.position.x = damp(this.camera.position.x, this.pointer.x * 0.12, 3.0, safeDt);
     this.camera.position.y = damp(this.camera.position.y, this.pointer.y * 0.09, 3.0, safeDt);
